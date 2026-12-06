@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>THM musicPlayer</title>
+  <style>
+    :root {
+      --bg: #080a0d;
+      --panel: #10141a;
+      --panel-2: #171d26;
+      --accent: #ef4444;
+      --accent-2: #f97316;
+      --accent-soft: rgba(239, 68, 68, 0.16);
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --line: rgba(255, 255, 255, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 50% -10%, rgba(239, 68, 68, 0.24), transparent 50%),
+        radial-gradient(circle at 85% 90%, rgba(249, 115, 22, 0.12), transparent 45%),
+        linear-gradient(180deg, #0b0e13 0%, var(--bg) 100%);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      padding: 18px 14px 44px;
+      overflow-x: hidden;
+    }
+
+    /* ===== INTRO SPLASH SCREEN ===== */
+    .intro-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background:
+        radial-gradient(circle at 50% 42%, rgba(239, 68, 68, 0.28), transparent 55%),
+        #07090c;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      transition: opacity 0.65s ease, transform 0.65s ease, visibility 0.65s;
+    }
+
+    .intro-overlay.hide {
+      opacity: 0;
+      transform: scale(1.06);
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .intro-ring {
+      position: relative;
+      width: 104px;
+      height: 104px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      animation: introPop 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .intro-ring::before {
+      content: "";
+      position: absolute;
+      inset: -6px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      border-top-color: var(--accent);
+      border-right-color: var(--accent-2);
+      animation: spin 1.4s linear infinite;
+    }
+
+    .intro-ring::after {
+      content: "";
+      position: absolute;
+      inset: -14px;
+      border-radius: 50%;
+      border: 1px solid rgba(239, 68, 68, 0.25);
+      animation: pulseRing 1.6s ease-out infinite;
+    }
+
+    .intro-logo {
+      width: 84px;
+      height: 84px;
+      border-radius: 26px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #fff;
+      font-size: 26px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 14px 40px rgba(239, 68, 68, 0.55);
+    }
+
+    .intro-title {
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+      background: linear-gradient(90deg, #ffffff, #fca5a5, #fdba74);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      opacity: 0;
+      transform: translateY(10px);
+      animation: fadeSlideUp 0.6s ease 0.25s forwards;
+    }
+
+    .intro-sub {
+      font-size: 11px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      opacity: 0;
+      animation: fadeSlideUp 0.6s ease 0.4s forwards;
+    }
+
+    .intro-bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 5px;
+      height: 24px;
+      margin-top: 4px;
+      opacity: 0;
+      animation: fadeSlideUp 0.5s ease 0.5s forwards;
+    }
+
+    .intro-bars span {
+      width: 4px;
+      height: 8px;
+      border-radius: 99px;
+      background: linear-gradient(180deg, var(--accent-2), var(--accent));
+      animation: eqBounce 0.75s ease-in-out infinite alternate;
+    }
+
+    .intro-bars span:nth-child(2) { animation-delay: 0.15s; }
+    .intro-bars span:nth-child(3) { animation-delay: 0.3s; }
+    .intro-bars span:nth-child(4) { animation-delay: 0.45s; }
+    .intro-bars span:nth-child(5) { animation-delay: 0.2s; }
+
+    @keyframes introPop {
+      0% { opacity: 0; transform: scale(0.55) rotate(-12deg); }
+      100% { opacity: 1; transform: scale(1) rotate(0deg); }
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.92); opacity: 0.8; }
+      100% { transform: scale(1.28); opacity: 0; }
+    }
+
+    @keyframes eqBounce {
+      0% { height: 6px; }
+      100% { height: 24px; }
+    }
+
+    @keyframes fadeSlideUp {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ===== MAIN APP ENTRANCE ===== */
+    .app {
+      width: 100%;
+      max-width: 440px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 26px;
+      padding: 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+      opacity: 0;
+      transform: translateY(22px) scale(0.98);
+      transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1), transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .app.ready {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .anim-item {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+
+    .app.ready .anim-item {
+      animation: fadeSlideUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .app.ready .d1 { animation-delay: 0.08s; }
+    .app.ready .d2 { animation-delay: 0.16s; }
+    .app.ready .d3 { animation-delay: 0.24s; }
+    .app.ready .d4 { animation-delay: 0.32s; }
+    .app.ready .d5 { animation-delay: 0.40s; }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-badge {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 16px;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 8px 20px rgba(239, 68, 68, 0.35);
+    }
+
+    .brand h1 {
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .brand p {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .pill-count {
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      color: #fca5a5;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 6px 11px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .url-bar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .url-input {
+      flex: 1;
+      min-width: 0;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 12px;
+      color: var(--text);
+      font-size: 12px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .url-input:focus {
+      border-color: var(--accent);
+    }
+
+    .url-btn {
+      background: var(--panel-2);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+      border-radius: 12px;
+      padding: 0 14px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.15s, background 0.2s;
+    }
+
+    .url-btn:active, .local-btn:active, .icon-btn:active, .main-play:active {
+      transform: scale(0.96);
+    }
+
+    .local-btn {
+      width: 100%;
+      background: linear-gradient(135deg, var(--accent), #dc2626);
+      color: #ffffff;
+      border: none;
+      border-radius: 14px;
+      padding: 12px 16px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 16px;
+      box-shadow: 0 10px 24px rgba(239, 68, 68, 0.25);
+      transition: transform 0.15s, box-shadow 0.2s;
+    }
+
+    .disc-area {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: 18px 14px;
+      margin-bottom: 14px;
+      overflow: hidden;
+    }
+
+    .vinyl {
+      width: 122px;
+      height: 122px;
+      border-radius: 50%;
+      border: 3px solid rgba(239, 68, 68, 0.45);
+      background: repeating-radial-gradient(circle, #11141a 0 4px, #1c222b 5px 8px);
+      display: grid;
+      place-items: center;
+      margin-bottom: 12px;
+      box-shadow: 0 0 0 rgba(239, 68, 68, 0);
+      transition: box-shadow 0.4s ease;
+    }
+
+    .vinyl::after {
+      content: "THM";
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #fff;
+      font-size: 10px;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+    }
+
+    .vinyl.playing {
+      animation: spin 9s linear infinite;
+      box-shadow: 0 0 28px rgba(239, 68, 68, 0.35);
+    }
+
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .track-chip {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: #fca5a5;
+      background: var(--accent-soft);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .song-title {
+      font-size: 18px;
+      font-weight: 800;
+      line-height: 1.35;
+    }
+
+    .song-artist {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .status-text {
+      font-size: 11px;
+      color: #fca5a5;
+      margin-top: 8px;
+      min-height: 18px;
+      line-height: 1.45;
+      word-break: break-word;
+    }
+
+    .seek-wrap {
+      margin-bottom: 14px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .time-info {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .transport {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .icon-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      color: var(--text);
+      font-size: 15px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: transform 0.15s, border-color 0.2s;
+    }
+
+    .icon-btn.active {
+      border-color: var(--accent);
+      color: #fca5a5;
+      background: var(--accent-soft);
+    }
+
+    .main-play {
+      width: 62px;
+      height: 62px;
+      border-radius: 50%;
+      border: none;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #ffffff;
+      font-size: 22px;
+      font-weight: 800;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 10px 24px rgba(239, 68, 68, 0.35);
+      transition: transform 0.15s, box-shadow 0.2s;
+    }
+
+    .vol-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: var(--panel-2);
+      padding: 5px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      margin-bottom: 14px;
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 9px 10px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .view-panel {
+      display: none;
+    }
+
+    .view-panel.active {
+      display: block;
+    }
+
+    .search-input {
+      width: 100%;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 13px;
+      color: var(--text);
+      font-size: 13px;
+      margin-bottom: 10px;
+      outline: none;
+    }
+
+    .search-input:focus {
+      border-color: var(--accent);
+    }
+
+    .queue-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .queue-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 12px;
+      border-radius: 14px;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      cursor: pointer;
+      transition: transform 0.15s, border-color 0.2s;
+    }
+
+    .queue-item.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .queue-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .queue-idx {
+      width: 20px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 800;
+      color: #fca5a5;
+    }
+
+    .queue-meta {
+      min-width: 0;
+    }
+
+    .queue-name {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .queue-sub {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+
+    .queue-tag {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: rgba(239, 68, 68, 0.2);
+      color: #fca5a5;
+      white-space: nowrap;
+    }
+
+    .lyrics-box {
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 16px;
+      line-height: 1.9;
+      font-size: 14px;
+      color: #e5e7eb;
+      white-space: pre-line;
+      max-height: 290px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+  <!-- INTRO ANIMATION OVERLAY -->
+  <div class="intro-overlay" id="introOverlay">
+    <div class="intro-ring">
+      <div class="intro-logo">THM</div>
+    </div>
+    <div class="intro-title">THM 109/110Player</div>
+    <div class="intro-sub">Dark Iron • Fast Stream</div>
+    <div class="intro-bars">
+      <span></span><span></span><span></span><span></span><span></span>
+    </div>
+  </div>
+
+  <!-- MAIN PLAYER -->
+  <div class="app" id="mainApp">
+    <div class="topbar anim-item d1">
+      <div class="brand">
+        <div class="brand-badge">THM</div>
+        <div>
+          <h1>THM 109/110Player</h1>
+          <p>Dark Iron Edition • Fast Stream</p>
+        </div>
+      </div>
+      <div class="pill-count" id="trackCount">1 Track</div>
+    </div>
+
+    <div class="url-bar anim-item d2">
+      <input type="url" class="url-input" id="remoteUrlInput" placeholder="Online MP3 link ထည့်ပြီး ဆွဲဖွင့်ရန်..." />
+      <button class="url-btn" id="loadUrlBtn" type="button">Online ဆွဲဖွင့်</button>
+    </div>
+
+    <input type="file" id="localFileInput" accept="audio/*" multiple style="display:none;" />
+    <label for="localFileInput" class="local-btn anim-item d2" id="localBtn">
+      ↑ Local MP3 ဖိုင်ရွေးဖွင့်မယ် / Load Local Audio
+    </label>
+
+    <div class="disc-area anim-item d3">
+      <div class="vinyl" id="vinyl"></div>
+      <div class="track-chip" id="trackChip">TRACK 01</div>
+      <div class="song-title" id="songTitle">Real Muthaphuckkin G's</div>
+      <div class="song-artist" id="songArtist">Eazy-E • Creative Hip-Hop</div>
+      <div class="status-text" id="statusText">Play နှိပ်ပြီး ချက်ချင်းဖွင့်ပါ</div>
+    </div>
+
+    <div class="seek-wrap anim-item d4">
+      <input type="range" id="seekBar" min="0" max="100" value="0" step="0.1" />
+      <div class="time-info">
+        <span id="currentTime">0:00</span>
+        <span id="duration">0:00</span>
+      </div>
+    </div>
+
+    <div class="transport anim-item d4">
+      <button class="icon-btn" id="shuffleBtn" type="button" title="Shuffle">⇄</button>
+      <button class="icon-btn" id="prevBtn" type="button" title="Previous">⏮</button>
+      <button class="main-play" id="playBtn" type="button" title="Play / Pause">▶</button>
+      <button class="icon-btn" id="nextBtn" type="button" title="Next">⏭</button>
+      <button class="icon-btn" id="repeatBtn" type="button" title="Repeat">↻</button>
+    </div>
+
+    <div class="vol-wrap anim-item d5">
+      <span>🔊</span>
+      <input type="range" id="volumeBar" min="0" max="1" step="0.01" value="0.9" />
+      <span id="volumeText">90%</span>
+    </div>
+
+    <div class="tabs anim-item d5">
+      <button class="tab-btn active" id="tabPlaylist" type="button">သီချင်းစာရင်း</button>
+      <button class="tab-btn" id="tabLyrics" type="button">သီချင်းစာသား (Lyrics)</button>
+    </div>
+
+    <div class="view-panel active anim-item d5" id="panelPlaylist">
+      <input type="text" class="search-input" id="searchInput" placeholder="သီချင်းရှာရန်..." />
+      <div class="queue-list" id="queueList"></div>
+    </div>
+
+    <div class="view-panel" id="panelLyrics">
+      <div class="lyrics-box" id="lyricsBox"></div>
+    </div>
+  </div>
+
+  <audio id="audio" preload="auto"></audio>
+
+  <script>
+    // Intro Splash Controller
+    window.addEventListener("DOMContentLoaded", () => {
+      const intro = document.getElementById("introOverlay");
+      const app = document.getElementById("mainApp");
+
+      const finishIntro = () => {
+        intro.classList.add("hide");
+        app.classList.add("ready");
+      };
+
+      setTimeout(finishIntro, 1550);
+      intro.addEventListener("click", finishIntro);
+    });
+
+    const DEFAULT_LYRICS =
+`Real Muthaphuckkin G's — Eazy-E
+
+Compton West Coast classic track
+သီချင်းစာသား အပြည့်အစုံကို ဒီနေရာမှာ
+လိုအပ်သလို ပြင်ဆင်ထည့်သွင်းနိုင်ပါတယ်...`;
+
+    const TRACK_URLS = [
+      "./Eazy-E%20-%20Real%20Muthaphuckkin%20G_s%20(Music%20Video)(MP3_160K).mp3",
+      "https://ichiro2x.github.io/thm_899musicplayer/Eazy-E%20-%20Real%20Muthaphuckkin%20G_s%20(Music%20Video)(MP3_160K).mp3",
+      "https://raw.githubusercontent.com/Ichiro2x/thm_899musicplayer/main/Eazy-E%20-%20Real%20Muthaphuckkin%20G_s%20(Music%20Video)(MP3_160K).mp3",
+      "./song1.mp3",
+      "https://ichiro2x.github.io/thm_899musicplayer/song1.mp3",
+      "https://raw.githubusercontent.com/Ichiro2x/thm_899musicplayer/main/song1.mp3"
+    ];
+
+    let tracks = [
+      {
+        title: "Real Muthaphuckkin G's",
+        artist: "Eazy-E • Creative Hip-Hop",
+        lyrics: DEFAULT_LYRICS,
+        urls: TRACK_URLS,
+        urlIdx: 0,
+        src: null
+      }
+    ];
+
+    let currentIndex = 0;
+    let isShuffle = false;
+    let isRepeat = false;
+
+    const audio = document.getElementById("audio");
+    const playBtn = document.getElementById("playBtn");
+    const prevBtn = document.getElementById("prevBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    const shuffleBtn = document.getElementById("shuffleBtn");
+    const repeatBtn = document.getElementById("repeatBtn");
+    const seekBar = document.getElementById("seekBar");
+    const volumeBar = document.getElementById("volumeBar");
+    const volumeText = document.getElementById("volumeText");
+    const currentTimeEl = document.getElementById("currentTime");
+    const durationEl = document.getElementById("duration");
+    const songTitleEl = document.getElementById("songTitle");
+    const songArtistEl = document.getElementById("songArtist");
+    const trackChipEl = document.getElementById("trackChip");
+    const statusTextEl = document.getElementById("statusText");
+    const trackCountEl = document.getElementById("trackCount");
+    const queueListEl = document.getElementById("queueList");
+    const searchInput = document.getElementById("searchInput");
+    const vinylEl = document.getElementById("vinyl");
+    const localFileInput = document.getElementById("localFileInput");
+    const remoteUrlInput = document.getElementById("remoteUrlInput");
+    const loadUrlBtn = document.getElementById("loadUrlBtn");
+    const tabPlaylist = document.getElementById("tabPlaylist");
+    const tabLyrics = document.getElementById("tabLyrics");
+    const panelPlaylist = document.getElementById("panelPlaylist");
+    const panelLyrics = document.getElementById("panelLyrics");
+    const lyricsBox = document.getElementById("lyricsBox");
+
+    audio.volume = Number(volumeBar.value);
+
+    function fmtTime(sec) {
+      if (!isFinite(sec) || sec < 0) return "0:00";
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s < 10 ? "0" : ""}${s}`;
+    }
+
+    function setTab(mode) {
+      const isLyrics = mode === "lyrics";
+      tabPlaylist.classList.toggle("active", !isLyrics);
+      tabLyrics.classList.toggle("active", isLyrics);
+      panelPlaylist.classList.toggle("active", !isLyrics);
+      panelLyrics.classList.toggle("active", isLyrics);
+    }
+
+    tabPlaylist.addEventListener("click", () => setTab("playlist"));
+    tabLyrics.addEventListener("click", () => setTab("lyrics"));
+
+    function startTrack(track, autoPlay = true) {
+      if (track.src) {
+        audio.src = track.src;
+      } else if (track.urls && track.urls.length) {
+        track.urlIdx = track.urlIdx || 0;
+        audio.src = track.urls[track.urlIdx];
+      }
+
+      audio.load();
+      if (autoPlay) {
+        audio.play().catch(() => {
+          statusTextEl.textContent = "Play ကို ထပ်နှိပ်ပါ သို့မဟုတ် Local MP3 ရွေးပါ";
+        });
+      }
+    }
+
+    function loadTrack(index, autoPlay = false) {
+      if (!tracks.length) return;
+      currentIndex = (index + tracks.length) % tracks.length;
+      const track = tracks[currentIndex];
+      track.urlIdx = 0;
+
+      songTitleEl.textContent = track.title;
+      songArtistEl.textContent = track.artist;
+      trackChipEl.textContent = `TRACK ${String(currentIndex + 1).padStart(2, "0")}`;
+      lyricsBox.textContent = track.lyrics || DEFAULT_LYRICS;
+      currentTimeEl.textContent = "0:00";
+      durationEl.textContent = "0:00";
+      seekBar.value = 0;
+
+      renderQueue(searchInput.value);
+
+      if (autoPlay) {
+        startTrack(track, true);
+      } else {
+        if (!track.src && track.urls && track.urls[0]) {
+          audio.src = track.urls[0];
+          audio.load();
+        }
+        statusTextEl.textContent = "Play နှိပ်ပြီး ချက်ချင်းဖွင့်ပါ";
+      }
+    }
+
+    function renderQueue(filter = "") {
+      const q = filter.trim().toLowerCase();
+      queueListEl.innerHTML = "";
+      trackCountEl.textContent = `${tracks.length} ${tracks.length === 1 ? "Track" : "Tracks"}`;
+
+      tracks.forEach((track, idx) => {
+        const hit =
+          track.title.toLowerCase().includes(q) ||
+          track.artist.toLowerCase().includes(q);
+        if (!hit) return;
+
+        const row = document.createElement("div");
+        row.className = `queue-item ${idx === currentIndex ? "active" : ""}`;
+        row.innerHTML = `
+          <div class="queue-left">
+            <div class="queue-idx">${idx + 1}</div>
+            <div class="queue-meta">
+              <div class="queue-name">${track.title}</div>
+              <div class="queue-sub">${track.artist}</div>
+            </div>
+          </div>
+          <div class="queue-tag">${idx === currentIndex ? "ACTIVE" : "PLAY"}</div>
+        `;
+        row.addEventListener("click", () => loadTrack(idx, true));
+        queueListEl.appendChild(row);
+      });
+    }
+
+    playBtn.addEventListener("click", () => {
+      const track = tracks[currentIndex];
+      if (!track) return;
+
+      if (!audio.src) {
+        startTrack(track, true);
+        return;
+      }
+
+      if (audio.paused) {
+        audio.play().catch(() => startTrack(track, true));
+      } else {
+        audio.pause();
+      }
+    });
+
+    loadUrlBtn.addEventListener("click", () => {
+      const rawUrl = remoteUrlInput.value.trim();
+      if (!rawUrl) {
+        statusTextEl.textContent = "Online link အရင်ထည့်ပါ";
+        return;
+      }
+      const newTrack = {
+        title: decodeURIComponent(rawUrl.split("/").pop().split("?")[0] || "Online Track").replace(/\.[^/.]+$/, ""),
+        artist: "Online URL Stream",
+        lyrics: DEFAULT_LYRICS,
+        urls: [rawUrl],
+        urlIdx: 0,
+        src: null
+      };
+      tracks.unshift(newTrack);
+      currentIndex = 0;
+      songTitleEl.textContent = newTrack.title;
+      songArtistEl.textContent = newTrack.artist;
+      trackChipEl.textContent = "TRACK 01";
+      renderQueue(searchInput.value);
+      startTrack(newTrack, true);
+    });
+
+    prevBtn.addEventListener("click", () => loadTrack(currentIndex - 1, true));
+    nextBtn.addEventListener("click", () => {
+      if (isShuffle && tracks.length > 1) {
+        let r = currentIndex;
+        while (r === currentIndex) {
+          r = Math.floor(Math.random() * tracks.length);
+        }
+        loadTrack(r, true);
+      } else {
+        loadTrack(currentIndex + 1, true);
+      }
+    });
+
+    shuffleBtn.addEventListener("click", () => {
+      isShuffle = !isShuffle;
+      shuffleBtn.classList.toggle("active", isShuffle);
+    });
+
+    repeatBtn.addEventListener("click", () => {
+      isRepeat = !isRepeat;
+      repeatBtn.classList.toggle("active", isRepeat);
+    });
+
+    audio.addEventListener("play", () => {
+      playBtn.textContent = "❚❚";
+      vinylEl.classList.add("playing");
+      statusTextEl.textContent = "ဖွင့်နေပါပြီ...";
+    });
+
+    audio.addEventListener("pause", () => {
+      playBtn.textContent = "▶";
+      vinylEl.classList.remove("playing");
+      if (!audio.error) statusTextEl.textContent = "ရပ်ထားပါပြီ";
+    });
+
+    audio.addEventListener("loadedmetadata", () => {
+      durationEl.textContent = fmtTime(audio.duration);
+    });
+
+    audio.addEventListener("timeupdate", () => {
+      if (isFinite(audio.duration) && audio.duration > 0) {
+        seekBar.value = (audio.currentTime / audio.duration) * 100;
+        currentTimeEl.textContent = fmtTime(audio.currentTime);
+      }
+    });
+
+    seekBar.addEventListener("input", () => {
+      if (isFinite(audio.duration) && audio.duration > 0) {
+        audio.currentTime = (Number(seekBar.value) / 100) * audio.duration;
+      }
+    });
+
+    volumeBar.addEventListener("input", () => {
+      const v = Number(volumeBar.value);
+      audio.volume = v;
+      volumeText.textContent = `${Math.round(v * 100)}%`;
+    });
+
+    audio.addEventListener("ended", () => {
+      if (isRepeat) {
+        audio.currentTime = 0;
+        audio.play();
+      } else if (tracks.length > 1) {
+        nextBtn.click();
+      } else {
+        playBtn.textContent = "▶";
+        vinylEl.classList.remove("playing");
+      }
+    });
+
+    audio.addEventListener("error", () => {
+      const track = tracks[currentIndex];
+      if (track && !track.src && track.urls && track.urlIdx + 1 < track.urls.length) {
+        track.urlIdx += 1;
+        audio.src = track.urls[track.urlIdx];
+        audio.load();
+        audio.play().catch(() => {});
+        return;
+      }
+      vinylEl.classList.remove("playing");
+      playBtn.textContent = "▶";
+      statusTextEl.textContent = "Online ဖိုင် မရပါ — Local MP3 ခလုတ်နှိပ်ပြီး ရွေးဖွင့်ပါ";
+    });
+
+    searchInput.addEventListener("input", (e) => renderQueue(e.target.value));
+
+    localFileInput.addEventListener("change", (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      tracks = files.map((file) => ({
+        title: file.name.replace(/\.[^/.]+$/, ""),
+        artist: "Local Device Audio",
+        lyrics: DEFAULT_LYRICS,
+        urls: [],
+        urlIdx: 0,
+        src: URL.createObjectURL(file)
+      }));
+      loadTrack(0, true);
+    });
+
+    loadTrack(0, false);
+  </script>
+</body>
+</html>
